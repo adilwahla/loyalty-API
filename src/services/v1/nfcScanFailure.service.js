@@ -15,6 +15,7 @@ const MESSAGE_CODES = {
   'scanned_nfc_value is required': 'MISSING_NFC',
   'nfc_value is required': 'MISSING_NFC',
   'rep_lat and rep_lng are required and must be valid numbers': 'INVALID_COORDINATES',
+  'الرجاء تشغيل موقع الجوال والسماح للتطبيق بالوصول إليه لإتمام القراءة': 'INVALID_COORDINATES',
   'Scanned NFC value does not map to a customer': 'CUSTOMER_NOT_FOUND',
   'Customer not found for provided identifier': 'CUSTOMER_NOT_FOUND',
   'Customer does not have bsg_cust_id': 'MISSING_CUST_ID',

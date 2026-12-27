@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const { AuthSession, User } = require('../../models');
+const normalizePhone = require('../../utils/normalizePhone');
 
 const ACCESS_TOKEN_SECRET = process.env.JWT_SECRET;
 const ACCESS_TOKEN_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
@@ -32,6 +33,13 @@ function decodeExpiry(token) {
   return decoded?.exp ? new Date(decoded.exp * 1000) : null;
 }
 
+// Phones are stored without the leading zero (5XXXXXXXX); the mobile app expects 05XXXXXXXX.
+function formatLocalPhone(phoneNumber) {
+  const raw = String(phoneNumber || '').trim();
+  const normalized = normalizePhone(raw);
+  return /^5\d{8}$/.test(normalized) ? `0${normalized}` : raw || null;
+}
+
 function buildAuthPayload(user, accessToken, refreshToken) {
   const accessTokenExpiresAt = decodeExpiry(accessToken);
   const refreshTokenExpiresAt = decodeExpiry(refreshToken);
@@ -40,6 +48,8 @@ function buildAuthPayload(user, accessToken, refreshToken) {
     id: user.id,
     salesRepId: user.salesRepId || user.branchManagerId || null,
     fullName: user.fullName || null,
+    phoneNumber: formatLocalPhone(user.phoneNumber),
+    email: user.email || null,
     role: user.role,
     apiToken: accessToken,
     refreshToken,

@@ -22,7 +22,8 @@ const SYSTEM_CREATOR_USER = {
 };
 
 const RANDOM_VISIT_TASK_TITLE = "زيارة عشوائية";
-const RANDOM_VISIT_MAX_DISTANCE_METERS = 50;
+const RANDOM_VISIT_MAX_DISTANCE_METERS = 300;
+const RANDOM_VISIT_DISTANCE_CHECK_ENABLED = false;
 const RANDOM_VISIT_TASK_TYPE = "Random Visit";
 const RANDOM_VISIT_DESCRIPTION =
   "تم إنشاء مهمة عشوائية للعميل من قبل المندوب";
@@ -281,6 +282,12 @@ function formatTaskForApi(task) {
   if (rest.lastStockCount === undefined) rest.lastStockCount = null;
   if (rest.lastStockCountDate === undefined) rest.lastStockCountDate = null;
 
+  rest.nextVisitOrder = Boolean(rest.nextVisitOrder);
+  rest.nextVisitPayment = Boolean(rest.nextVisitPayment);
+  rest.nextVisitPaymentAmount =
+    rest.nextVisitPaymentAmount == null ? null : Number(rest.nextVisitPaymentAmount);
+  if (rest.nextVisitNote === undefined) rest.nextVisitNote = null;
+
   return rest;
 }
 
@@ -370,6 +377,10 @@ function validateRandomVisitCompletionPayload({
   dateVisit,
   collectedAmount,
   soldAmount,
+  nextVisitOrder,
+  nextVisitPayment,
+  nextVisitPaymentAmount,
+  nextVisitNote,
 }) {
   if (!comment || !String(comment).trim()) {
     throw new AppError("Comment is required when completing a task", 400);
@@ -402,12 +413,20 @@ function validateRandomVisitCompletionPayload({
     throw new AppError("Sold amount must be a valid number greater than or equal to 0", 400);
   }
 
+  const nextVisitGoal = validateNextVisitGoal({
+    nextVisitOrder,
+    nextVisitPayment,
+    nextVisitPaymentAmount,
+    nextVisitNote,
+  });
+
   return {
     comment: String(comment).trim(),
     dateVisit,
     stockCount: parsedStockCount,
     collectedAmount: parsedCollectedAmount,
     soldAmount: parsedSoldAmount,
+    ...nextVisitGoal,
   };
 }
 
@@ -439,10 +458,15 @@ function distanceMeters(lat1, lng1, lat2, lng2) {
 }
 
 async function assertRepWithinCustomerRadius({ customer, repLat, repLng, userId, salesRepId }) {
+  const latMissing = repLat == null || String(repLat).trim() === "";
+  const lngMissing = repLng == null || String(repLng).trim() === "";
+  if (latMissing && lngMissing) return;
+
   const latitude = parseCoordinate(repLat);
   const longitude = parseCoordinate(repLng);
   if (latitude == null || longitude == null) {
-    const err = new AppError("rep_lat and rep_lng are required and must be valid numbers", 400);
+    const err = new AppError("الرجاء تشغيل موقع الجوال والسماح للتطبيق بالوصول إليه لإتمام القراءة", 400);
+    err.code = "INVALID_COORDINATES";
     await recordRandomVisitScanFailure({
       userId,
       salesRepId,
@@ -465,6 +489,8 @@ async function assertRepWithinCustomerRadius({ customer, repLat, repLng, userId,
     });
     throw err;
   }
+
+  if (!RANDOM_VISIT_DISTANCE_CHECK_ENABLED) return;
 
   const distance = distanceMeters(customerLat, customerLng, latitude, longitude);
   if (distance > RANDOM_VISIT_MAX_DISTANCE_METERS) {
@@ -816,7 +842,75 @@ function normalizeTaskUpdateData(data) {
   if (data.soldAmount === undefined && data.sold_amount !== undefined) {
     data.soldAmount = data.sold_amount;
   }
+  if (data.nextVisitOrder === undefined && data.next_visit_order !== undefined) {
+    data.nextVisitOrder = data.next_visit_order;
+  }
+  if (data.nextVisitPayment === undefined && data.next_visit_payment !== undefined) {
+    data.nextVisitPayment = data.next_visit_payment;
+  }
+  if (data.nextVisitPaymentAmount === undefined && data.next_visit_payment_amount !== undefined) {
+    data.nextVisitPaymentAmount = data.next_visit_payment_amount;
+  }
+  if (data.nextVisitNote === undefined && data.next_visit_note !== undefined) {
+    data.nextVisitNote = data.next_visit_note;
+  }
   return data;
+}
+
+function parseOptionalBoolean(value, fieldLabel) {
+  if (value === undefined || value === null || value === '') return false;
+  if (value === true || value === 1 || value === '1') return true;
+  if (value === false || value === 0 || value === '0') return false;
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === 'true') return true;
+    if (normalized === 'false') return false;
+  }
+  throw new AppError(`${fieldLabel} must be true or false`, 400);
+}
+
+function validateNextVisitGoal({
+  nextVisitOrder,
+  nextVisitPayment,
+  nextVisitPaymentAmount,
+  nextVisitNote,
+}) {
+  const note = nextVisitNote == null ? '' : String(nextVisitNote).trim();
+  if (!note) {
+    throw new AppError('Next visit note is required', 400);
+  }
+
+  const order = parseOptionalBoolean(nextVisitOrder, 'Next visit order');
+  const payment = parseOptionalBoolean(nextVisitPayment, 'Next visit payment');
+
+  let paymentAmount = null;
+  if (payment) {
+    paymentAmount = parseAmount(nextVisitPaymentAmount);
+    if (paymentAmount === null) {
+      throw new AppError('Next visit payment amount is required when payment is expected', 400);
+    }
+    if (Number.isNaN(paymentAmount) || paymentAmount <= 0) {
+      throw new AppError('Next visit payment amount must be a valid number greater than 0', 400);
+    }
+  }
+
+  return {
+    nextVisitOrder: order,
+    nextVisitPayment: payment,
+    nextVisitPaymentAmount: paymentAmount,
+    nextVisitNote: note,
+  };
+}
+
+const NEXT_VISIT_FIELDS = [
+  'nextVisitOrder',
+  'nextVisitPayment',
+  'nextVisitPaymentAmount',
+  'nextVisitNote',
+];
+
+function stripNextVisitFields(data) {
+  for (const field of NEXT_VISIT_FIELDS) delete data[field];
 }
 
 function validateTaskCompletion(task, data) {
@@ -866,6 +960,17 @@ function validateTaskCompletion(task, data) {
   data.stockCount = stockCount;
   data.collectedAmount = collectedAmount;
   data.soldAmount = soldAmount;
+
+  const pick = (field) => (data[field] !== undefined ? data[field] : task[field]);
+  Object.assign(
+    data,
+    validateNextVisitGoal({
+      nextVisitOrder: pick('nextVisitOrder'),
+      nextVisitPayment: pick('nextVisitPayment'),
+      nextVisitPaymentAmount: pick('nextVisitPaymentAmount'),
+      nextVisitNote: pick('nextVisitNote'),
+    })
+  );
 }
  
 class TaskService {
@@ -1019,6 +1124,9 @@ class TaskService {
 
     const oldUserId = task.userId;
     if (data.taskType !== undefined) data.taskType = await validateTaskType(data.taskType);
+    if (data.taskStatus !== "Completed" || isActivationTask(task)) {
+      stripNextVisitFields(data);
+    }
     validateTaskCompletion(task, data);
     if (data.taskStatus === "Completed" && !task.completedAt) data.completedAt = new Date();
 
@@ -1128,6 +1236,10 @@ async completeRandomVisitFromNfc({
   dateVisit,
   collectedAmount,
   soldAmount,
+  nextVisitOrder,
+  nextVisitPayment,
+  nextVisitPaymentAmount,
+  nextVisitNote,
 }) {
   const { customer, assignee } = await prepareRandomVisitContext({
     nfcValue,
@@ -1143,6 +1255,10 @@ async completeRandomVisitFromNfc({
       dateVisit,
       collectedAmount,
       soldAmount,
+      nextVisitOrder,
+      nextVisitPayment,
+      nextVisitPaymentAmount,
+      nextVisitNote,
     });
 
     const visitDate = todayDateOnly();
@@ -1172,6 +1288,10 @@ async completeRandomVisitFromNfc({
       collectedAmount: completion.collectedAmount,
       soldAmount: completion.soldAmount,
       dateVisit: completion.dateVisit,
+      nextVisitOrder: completion.nextVisitOrder,
+      nextVisitPayment: completion.nextVisitPayment,
+      nextVisitPaymentAmount: completion.nextVisitPaymentAmount,
+      nextVisitNote: completion.nextVisitNote,
     });
 
     const reloadedTask = await Task.findByPk(task.id, { include: taskIncludes() });

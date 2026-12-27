@@ -91,6 +91,28 @@ const Task = sequelize.define(
       allowNull: true,
       field: 'sold_amount',
     },
+    nextVisitOrder: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+      field: 'next_visit_order',
+    },
+    nextVisitPayment: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+      field: 'next_visit_payment',
+    },
+    nextVisitPaymentAmount: {
+      type: DataTypes.DECIMAL(12, 2),
+      allowNull: true,
+      field: 'next_visit_payment_amount',
+    },
+    nextVisitNote: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+      field: 'next_visit_note',
+    },
     description: {
       type: DataTypes.TEXT,
       allowNull: true

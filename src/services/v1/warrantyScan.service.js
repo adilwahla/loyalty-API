@@ -368,7 +368,10 @@ exports.activateCustomerLocation = async ({
   const latitude = parseCoordinate(repLat);
   const longitude = parseCoordinate(repLng);
   if (latitude == null || longitude == null) {
-    throw new Error('rep_lat and rep_lng are required and must be valid numbers');
+    const err = new Error('الرجاء تشغيل موقع الجوال والسماح للتطبيق بالوصول إليه لإتمام القراءة');
+    err.code = 'INVALID_COORDINATES';
+    err.http = 400;
+    throw err;
   }
 
   return sequelize.transaction(async (transaction) => {
@@ -468,7 +471,10 @@ exports.validateNfcScan = async ({ scannedNfcValue, nfcSerialNumber, repLat, rep
   const latitude = parseCoordinate(repLat);
   const longitude = parseCoordinate(repLng);
   if (latitude == null || longitude == null) {
-    throw new Error('rep_lat and rep_lng are required and must be valid numbers');
+    const err = new Error('الرجاء تشغيل موقع الجوال والسماح للتطبيق بالوصول إليه لإتمام القراءة');
+    err.code = 'INVALID_COORDINATES';
+    err.http = 400;
+    throw err;
   }
 
   const customer = await resolveBusinessOwnerByBsgCustId({ nfcValue: scannedNfcValue });

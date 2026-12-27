@@ -201,6 +201,14 @@ exports.completeRandomVisit = async (req, res) => {
       collected_amount,
       soldAmount,
       sold_amount,
+      nextVisitOrder,
+      next_visit_order,
+      nextVisitPayment,
+      next_visit_payment,
+      nextVisitPaymentAmount,
+      next_visit_payment_amount,
+      nextVisitNote,
+      next_visit_note,
     } = req.body || {};
 
     const result = await taskService.completeRandomVisitFromNfc({
@@ -214,6 +222,10 @@ exports.completeRandomVisit = async (req, res) => {
       dateVisit: dateVisit ?? date_visit ?? nextVisitDate,
       collectedAmount: collectedAmount ?? collected_amount,
       soldAmount: soldAmount ?? sold_amount,
+      nextVisitOrder: nextVisitOrder ?? next_visit_order,
+      nextVisitPayment: nextVisitPayment ?? next_visit_payment,
+      nextVisitPaymentAmount: nextVisitPaymentAmount ?? next_visit_payment_amount,
+      nextVisitNote: nextVisitNote ?? next_visit_note,
     });
 
     const io = req.app.get("io");
